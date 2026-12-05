@@ -33,6 +33,8 @@ jobs:
             holes: ''
           - mode: full-everywhere
             holes: '1 2 3 4 5'
+          - mode: lite-stack
+            holes: '1 5'
     steps:
       - uses: actions/checkout@v6
       - name: Install OpenSCAD and BOSL2
