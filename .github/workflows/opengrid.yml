@@ -33,7 +33,7 @@ jobs:
       run:
         working-directory: 3d-print/openscad/openGrid
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Install OpenSCAD and BOSL2
         run: |
           sudo apt-get update
