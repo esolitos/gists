@@ -1,0 +1,102 @@
+name: openGrid generation
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '3d-print/openscad/openGrid/**'
+      - '.github/workflows/opengrid.yml'
+  pull_request:
+    paths:
+      - '3d-print/openscad/openGrid/**'
+      - '.github/workflows/opengrid.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    name: Generate ${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: row-column
+            holes: '1 5'
+          - mode: custom
+            holes: '1 5'
+          - mode: no-screws
+            holes: ''
+    defaults:
+      run:
+        working-directory: 3d-print/openscad/openGrid
+    env:
+      OPENSCADPATH: ${{ runner.temp }}/openscad-libraries
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OpenSCAD and BOSL2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openscad xvfb xauth libgl1-mesa-dri
+          mkdir -p "$OPENSCADPATH/BOSL2"
+          git -C "$OPENSCADPATH/BOSL2" init
+          git -C "$OPENSCADPATH/BOSL2" fetch --depth 1 https://github.com/BelfrySCAD/BOSL2.git 8158a70535ac09fd6d84235a168610f941e10217
+          git -C "$OPENSCADPATH/BOSL2" checkout --detach FETCH_HEAD
+      - name: Generate and check preview and STL
+        env:
+          MODE: ${{ matrix.mode }}
+          EXPECTED_HOLES: ${{ matrix.holes }}
+        run: |
+          case "$MODE" in
+            row-column) options=(-p openGrid.json -P 'Lite 2x6') ;;
+            custom) options=(-D 'Screw_Mounting="Custom"' -D 'Screw_Custom_Positions="10001"') ;;
+            no-screws) options=(-D 'Screw_Mounting="None"') ;;
+            *) exit 1 ;;
+          esac
+
+          xvfb-run -a openscad --hardwarnings --preview --imgsize=320,480 "${options[@]}" \
+            -o "$RUNNER_TEMP/preview.png" openGrid.scad >"$RUNNER_TEMP/preview.log" 2>&1 \
+            || { cat "$RUNNER_TEMP/preview.log"; exit 1; }
+          # OpenSCAD can report a preview mesh error while returning success.
+          if grep -E '^[[:space:]]*(ERROR|WARNING):' "$RUNNER_TEMP/preview.log"; then
+            exit 1
+          fi
+          test -s "$RUNNER_TEMP/preview.png"
+          openscad --hardwarnings --export-format asciistl "${options[@]}" \
+            -o "$RUNNER_TEMP/openGrid.stl" openGrid.scad >"$RUNNER_TEMP/render.log" 2>&1 \
+            || { cat "$RUNNER_TEMP/render.log"; exit 1; }
+          if grep -E '^[[:space:]]*(ERROR|WARNING):' "$RUNNER_TEMP/render.log"; then
+            exit 1
+          fi
+          python3 - "$RUNNER_TEMP/openGrid.stl" <<'PY'
+          from collections import Counter
+          from os import environ
+          from pathlib import Path
+          from sys import argv
+
+          vertices = [
+              tuple(map(float, line.split()[1:]))
+              for line in Path(argv[1]).read_text().splitlines()
+              if line.lstrip().startswith("vertex ")
+          ]
+          assert vertices and len(vertices) % 3 == 0
+          faces = list(zip(vertices[::3], vertices[1::3], vertices[2::3]))
+          edges = Counter(tuple(sorted(edge)) for a, b, c in faces
+                          for edge in ((a, b), (b, c), (c, a)))
+          assert set(edges.values()) == {2}, Counter(edges.values())
+
+          def covers_point(triangle, x, y):
+              # Project onto XY and test whether the point lies inside the triangle.
+              signs = [(bx - ax) * (y - ay) - (by - ay) * (x - ax)
+                       for (ax, ay, _), (bx, by, _) in
+                       zip(triangle, triangle[1:] + triangle[:1])]
+              return all(sign > 0 for sign in signs) or all(sign < 0 for sign in signs)
+
+          # Probe just off center to avoid rays that pass through triangle edges.
+          holes = [row for row, y in enumerate((56, 28, 0, -28, -56), start=1)
+                   if not any(covers_point(face, 0.13, y + 0.27) for face in faces)]
+          assert holes == list(map(int, environ["EXPECTED_HOLES"].split())), holes
+          print(f"Closed mesh with through-holes at internal rows {holes}")
+          PY
