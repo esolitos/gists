@@ -29,6 +29,8 @@ jobs:
             holes: '1 5'
           - mode: no-screws
             holes: ''
+          - mode: full-everywhere
+            holes: '1 2 3 4 5'
     defaults:
       run:
         working-directory: 3d-print/openscad/openGrid
@@ -44,7 +46,7 @@ jobs:
           git -C "$OPENSCADPATH/BOSL2" fetch --depth 1 https://github.com/BelfrySCAD/BOSL2.git 8158a70535ac09fd6d84235a168610f941e10217
           git -C "$OPENSCADPATH/BOSL2" checkout --detach FETCH_HEAD
           echo "OPENSCADPATH=$OPENSCADPATH" >> "$GITHUB_ENV"
-      - name: Generate and check preview and STL
+      - name: Check preview and STL, then render an image
         env:
           MODE: ${{ matrix.mode }}
           EXPECTED_HOLES: ${{ matrix.holes }}
@@ -53,6 +55,7 @@ jobs:
             row-column) options=(-p openGrid.json -P 'Lite 2x6') ;;
             custom) options=(-D 'Screw_Mounting="Custom"' -D 'Screw_Custom_Positions="10001"') ;;
             no-screws) options=(-D 'Screw_Mounting="None"') ;;
+            full-everywhere) options=(-D 'Full_or_Lite="Full"' -D 'Screw_Mounting="Everywhere"') ;;
             *) exit 1 ;;
           esac
 
@@ -100,3 +103,17 @@ jobs:
           assert holes == list(map(int, environ["EXPECTED_HOLES"].split())), holes
           print(f"Closed mesh with through-holes at internal rows {holes}")
           PY
+
+          xvfb-run -a openscad --hardwarnings --render --imgsize=800,800 --projection=o \
+            --camera=0,0,2,25,0,22,550 "${options[@]}" \
+            -o "$RUNNER_TEMP/openGrid-$MODE.png" openGrid.scad >"$RUNNER_TEMP/image.log" 2>&1 \
+            || { cat "$RUNNER_TEMP/image.log"; exit 1; }
+          if grep -E '^[[:space:]]*(ERROR|WARNING):' "$RUNNER_TEMP/image.log"; then
+            exit 1
+          fi
+      - name: Upload rendered PNG
+        uses: actions/upload-artifact@v7
+        with:
+          name: openGrid-${{ matrix.mode }}
+          path: ${{ runner.temp }}/openGrid-${{ matrix.mode }}.png
+          if-no-files-found: error
