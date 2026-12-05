@@ -1,0 +1,25 @@
+{
+  "parameterSets": {
+    "Lite 2x6": {
+      "Full_or_Lite": "Lite",
+      "Board_Width": "2",
+      "Board_Height": "6",
+      "Screw_Mounting": "By Row and Column",
+      "Screw_Every_X_Rows": "4",
+      "Screw_Every_X_Columns": "1"
+    },
+    "Lite 2x6 Stack": {
+      "Full_or_Lite": "Lite",
+      "Board_Width": "2",
+      "Board_Height": "6",
+      "Screw_Mounting": "By Row and Column",
+      "Screw_Every_X_Rows": "4",
+      "Screw_Every_X_Columns": "1",
+      "Stack_Count": "3",
+      "Stacking_Method": "Interface Layer",
+      "Interface_Thickness": "0.38",
+      "Interface_Separation": "0.01"
+    }
+  },
+  "fileFormatVersion": "1"
+}
