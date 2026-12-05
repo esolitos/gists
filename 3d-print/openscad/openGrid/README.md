@@ -20,6 +20,24 @@ flatpak run --filesystem="$PWD:ro" --filesystem="$check_dir" \
 
 The STL lies flat in the XY plane with the screw heads facing up. OpenSCAD preview and render passed, and OrcaSlicer loaded the STL as one manifold part. Physical print and screw fit are untested.
 
+## Stack printing with Support for PLA
+
+Select **Lite 2x6 Stack** for three tiles and two modeled separators. Start with **Stack Count** set to **2** for an adhesion test. Use a fixed **0.20 mm** layer height, including the first layer. The preset uses a **0.38 mm** separator and a **0.01 mm** clearance on each side. This keeps the parts separate in the STL and aligns each 4.40 mm repeat with the slicer's layer heights. The generator defaults leave 0.10 mm on each side.
+
+From the repository root, export the three-tile stack to a temporary directory.
+
+```sh
+stack_dir=$(mktemp -d /tmp/opengrid-stack.XXXXXX)
+openscad --hardwarnings --export-format asciistl \
+  -p 3d-print/openscad/openGrid/openGrid.json -P 'Lite 2x6 Stack' \
+  -o "$stack_dir/openGrid-lite-2x6-stack.stl" \
+  3d-print/openscad/openGrid/openGrid.scad
+```
+
+In Bambu Studio, import the STL and use **Split → To Parts** so the stack stays aligned under one object. Assign PLA to the tiles and **Bambu Support for PLA** to the thin separators. On the X2D, map PLA to the left nozzle and Support for PLA to the right. Leave generated supports off for this test. The separators are already in the model, so the slicer's support Z distances and support-interface speed do not control them.
+
+In **Preview → Filament**, check for exactly two full separator layers per transition at print Z **4.20 and 4.40 mm**, then **8.60 and 8.80 mm** for the three-tile stack. The PLA should resume on the very next layer at **4.60 mm** and **9.00 mm**. On the two-tile print, watch the first separator pass and the first PLA pass above it. If either lifts despite continuous layers in Preview, slow the affected paths in a height range around the transition and check the result in **Preview → Speed**. Let the tiles cool before separating them.
+
 ## Render regression checks
 
 GitHub Actions compares each generated image against its matching PNG in [render-baselines](render-baselines/). It lightly smooths both images to reduce compression and antialiasing noise, then fails if more than 0.5% of pixels differ by over 24 levels in any RGB channel. On failure, the run uploads the new render and a difference image when the images have the same dimensions. For an intentional visual change, review the new render before replacing its reference PNG.
