@@ -38,13 +38,23 @@ jobs:
       - name: Install OpenSCAD and BOSL2
         run: bash .github/scripts/opengrid/install.sh
       - name: Check and render the model
+        id: render
         env:
           MODE: ${{ matrix.mode }}
           EXPECTED_HOLES: ${{ matrix.holes }}
         run: xvfb-run -a bash .github/scripts/opengrid/generate.sh "$MODE" "$EXPECTED_HOLES" "$RUNNER_TEMP"
-      - name: Upload rendered PNG
+      - name: Compare render with reference image
+        env:
+          MODE: ${{ matrix.mode }}
+        run: >-
+          /usr/bin/python3 .github/scripts/opengrid/compare_render.py
+          "3d-print/openscad/openGrid/render-baselines/openGrid-$MODE.png"
+          "$RUNNER_TEMP/openGrid-$MODE.png"
+          "$RUNNER_TEMP/openGrid-$MODE-diff.png"
+      - name: Upload render and any difference image
+        if: ${{ !cancelled() && steps.render.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: openGrid-${{ matrix.mode }}
-          path: ${{ runner.temp }}/openGrid-${{ matrix.mode }}.png
+          path: ${{ runner.temp }}/openGrid-${{ matrix.mode }}*.png
           if-no-files-found: error

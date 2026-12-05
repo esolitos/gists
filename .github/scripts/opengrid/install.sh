@@ -2,7 +2,7 @@
 set -euo pipefail
 
 sudo apt-get update
-sudo apt-get install -y openscad xvfb xauth libgl1-mesa-dri
+sudo apt-get install -y openscad xvfb xauth libgl1-mesa-dri python3-pil
 
 library_dir="$RUNNER_TEMP/openscad-libraries"
 mkdir -p "$library_dir/BOSL2"
