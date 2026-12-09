@@ -1,0 +1,62 @@
+name: openGrid generation
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '3d-print/openscad/openGrid/**'
+      - '.github/workflows/opengrid.yml'
+      - '.github/scripts/opengrid/**'
+  pull_request:
+    paths:
+      - '3d-print/openscad/openGrid/**'
+      - '.github/workflows/opengrid.yml'
+      - '.github/scripts/opengrid/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    name: Generate ${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: row-column
+            holes: '1 5'
+          - mode: custom
+            holes: '1 5'
+          - mode: no-screws
+            holes: ''
+          - mode: full-everywhere
+            holes: '1 2 3 4 5'
+          - mode: lite-stack
+            holes: '1 5'
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install OpenSCAD and BOSL2
+        run: bash .github/scripts/opengrid/install.sh
+      - name: Check and render the model
+        id: render
+        env:
+          MODE: ${{ matrix.mode }}
+          EXPECTED_HOLES: ${{ matrix.holes }}
+        run: xvfb-run -a bash .github/scripts/opengrid/generate.sh "$MODE" "$EXPECTED_HOLES" "$RUNNER_TEMP"
+      - name: Compare render with reference image
+        env:
+          MODE: ${{ matrix.mode }}
+        run: >-
+          /usr/bin/python3 .github/scripts/opengrid/compare_render.py
+          "3d-print/openscad/openGrid/render-baselines/openGrid-$MODE.png"
+          "$RUNNER_TEMP/openGrid-$MODE.png"
+          "$RUNNER_TEMP/openGrid-$MODE-diff.png"
+      - name: Upload render and any difference image
+        if: ${{ !cancelled() && steps.render.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: openGrid-${{ matrix.mode }}
+          path: ${{ runner.temp }}/openGrid-${{ matrix.mode }}*.png
+          if-no-files-found: error
